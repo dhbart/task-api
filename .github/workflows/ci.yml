@@ -1,0 +1,92 @@
+# .github/workflows/ci.yml
+#
+# Pipeline de CI/CD: roda a cada push e pull request.
+# Garante que o código não quebra antes de chegar à main.
+
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+jobs:
+  # ── Job 1: Qualidade de código ─────────────────────────────────────────────
+  lint-and-typecheck:
+    name: Lint & Typecheck
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout do código
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Verificar tipos TypeScript
+        run: npm run typecheck
+
+      - name: Rodar ESLint
+        run: npm run lint
+
+  # ── Job 2: Testes ─────────────────────────────────────────────────────────
+  test:
+    name: Testes & Cobertura
+    runs-on: ubuntu-latest
+    needs: lint-and-typecheck  # Só roda se o lint passou
+
+    steps:
+      - name: Checkout do código
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Rodar testes com cobertura
+        run: npm run test:coverage
+
+      - name: Upload cobertura para GitHub (summary)
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-report
+          path: coverage/
+          retention-days: 7
+
+  # ── Job 3: Build ───────────────────────────────────────────────────────────
+  build:
+    name: Build de Produção
+    runs-on: ubuntu-latest
+    needs: test  # Só roda se os testes passaram
+
+    steps:
+      - name: Checkout do código
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Build TypeScript → JavaScript
+        run: npm run build
+
+      - name: Verificar que o build gerou arquivos
+        run: test -f dist/server.js && echo "✓ Build OK"
